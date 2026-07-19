@@ -40,6 +40,12 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    # Pass the deployment domain through to the Caddyfile's {$APP_DOMAIN}
+    # placeholder so Caddy provisions its Let's Encrypt certificate for the
+    # real host. Sourced from APP_DOMAIN in .env (falls back to localhost,
+    # which Caddy serves with its internal CA for local testing).
+    environment:
+      - APP_DOMAIN=${APP_DOMAIN:-localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile
       - caddy_data:/data

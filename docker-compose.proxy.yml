@@ -1,0 +1,49 @@
+# Production stack WITHOUT the bundled Caddy server, for hosts where you run
+# your OWN reverse proxy / TLS terminator (nginx, Caddy, Traefik, Nginx Proxy
+# Manager, Coolify, a cloud load balancer, …) in front of several apps.
+#
+# The app is published on the host at ${APP_HOST_BIND}:${APP_HOST_PORT}
+# (configured in docker-compose.yml, defaults 127.0.0.1:8000). Point your proxy
+# at that address for the site's domain, terminate HTTPS there, and forward the
+# `Host` header and `X-Forwarded-Proto: https` (Django's production settings
+# enforce an HTTPS redirect and read that header to detect the original scheme).
+#
+# Usage:
+#   APP_HOST_BIND=0.0.0.0 APP_HOST_PORT=3012 \
+#     docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --build
+#
+# (deploy.sh --proxy PORT wires all of this for you.)
+
+services:
+  migrate:
+    command: python manage.py migrate --noinput
+    environment:
+      - DJANGO_SETTINGS_MODULE=config.settings.production
+      - DATABASE_URL=postgres://postgres:postgres@postgres:5432/brightbean
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 4 --threads 2
+    volumes:
+      - media_data:/app/media
+    environment:
+      - DJANGO_SETTINGS_MODULE=config.settings.production
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    volumes:
+      - media_data:/app/media
+    environment:
+      - DJANGO_SETTINGS_MODULE=config.settings.production
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  postgres:
+    restart: unless-stopped
