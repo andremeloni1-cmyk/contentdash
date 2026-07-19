@@ -13,11 +13,14 @@ services:
     volumes:
       - media_data:/app/media
     ports:
-      # Bind to loopback only. In production Caddy reaches the app over the
-      # Docker network (app:8000), so the published port never needs to face
-      # the public internet on a VPS. Local dev still works via
-      # http://localhost:8000.
-      - "127.0.0.1:8000:8000"
+      # Published host binding for the app. Defaults to loopback:8000 — in the
+      # bundled-Caddy production setup (docker-compose.prod.yml) Caddy reaches
+      # the app over the Docker network (app:8000), so the published port never
+      # needs to face the public internet, and local dev works via
+      # http://localhost:8000. Override APP_HOST_BIND / APP_HOST_PORT (e.g. in
+      # .env) when running behind your own reverse proxy — see
+      # docker-compose.proxy.yml.
+      - "${APP_HOST_BIND:-127.0.0.1}:${APP_HOST_PORT:-8000}:8000"
     env_file:
       - .env
     depends_on:

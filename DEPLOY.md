@@ -14,6 +14,16 @@ The stack it runs (via `docker-compose.yml` + `docker-compose.prod.yml`):
 | `caddy`   | Reverse proxy with automatic HTTPS (Let's Encrypt) |
 | `migrate` | One-shot container that runs DB migrations on every start |
 
+**Two modes**, depending on whether this server is dedicated to BrightBean:
+
+- **Bundled Caddy (default)** — this stack owns ports 80/443 and gets its own
+  HTTPS certificate automatically. Use this on a VPS dedicated to the app.
+  → Follow steps 1–5 below.
+- **Behind your own reverse proxy** — the server already runs other apps (or a
+  panel) on 80/443, so this stack skips Caddy and just publishes the app on a
+  host port your existing proxy routes to. → See
+  [Running behind your own reverse proxy](#running-behind-your-own-reverse-proxy).
+
 ---
 
 ## Prerequisites
@@ -90,6 +100,83 @@ Tailwind). Subsequent runs are much faster.
 > curl -fsSL https://get.docker.com | sh
 > ```
 > Then re-run `./deploy.sh`.
+
+> **Server already running other apps on 80/443?** Skip to
+> [Running behind your own reverse proxy](#running-behind-your-own-reverse-proxy)
+> and use `./deploy.sh <domain> --proxy <port>` instead.
+
+---
+
+## Running behind your own reverse proxy
+
+Use this when the server already has a reverse proxy / panel (nginx, Caddy,
+Traefik, Nginx Proxy Manager, Coolify, a cloud load balancer, …) terminating
+HTTPS for several apps. BrightBean then runs **without** the bundled Caddy and
+just publishes the app on a host port your proxy forwards to.
+
+```bash
+git clone https://github.com/brightbeanxyz/brightbean-studio.git
+cd brightbean-studio
+./deploy.sh studio.yourdomain.com --proxy 3012
+docker compose -f docker-compose.yml -f docker-compose.proxy.yml exec app python manage.py createsuperuser
+```
+
+This publishes the app on `0.0.0.0:3012` (all interfaces) and runs the
+`app · worker · postgres · migrate` stack — no Caddy. It uses
+`docker-compose.proxy.yml` instead of `docker-compose.prod.yml`.
+
+- **Proxy on the *same* host?** Add `--bind 127.0.0.1` so the port isn't public,
+  and point the proxy at `127.0.0.1:3012`.
+- **Proxy on *another* server?** Keep the default `--bind 0.0.0.0` and restrict
+  the port to the proxy's IP with the firewall, e.g.
+  `sudo ufw allow from <proxy-ip> to any port 3012 proto tcp`.
+
+### Configure your proxy
+
+Route your domain to the app and forward the `Host` header plus
+`X-Forwarded-Proto: https` — Django's production settings enforce an HTTPS
+redirect and read that header to detect the original scheme. **Without it you'll
+get an infinite redirect loop.**
+
+**nginx**
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name studio.yourdomain.com;
+
+    ssl_certificate     /etc/letsencrypt/live/studio.yourdomain.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/studio.yourdomain.com/privkey.pem;
+
+    client_max_body_size 1024m;                 # allow large video uploads
+
+    location / {
+        proxy_pass http://127.0.0.1:3012;       # or <this-server-ip>:3012
+        proxy_set_header Host              $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Real-IP         $remote_addr;
+    }
+}
+```
+
+**Caddy** (as your shared front proxy)
+
+```caddy
+studio.yourdomain.com {
+    reverse_proxy 127.0.0.1:3012
+    request_body {
+        max_size 1024MB
+    }
+}
+```
+
+Caddy sets `Host` and `X-Forwarded-Proto` automatically.
+
+The rest of this guide (admin account, platforms, operations, backups) applies
+unchanged — just remember your compose flags are
+`-f docker-compose.yml -f docker-compose.proxy.yml` in this mode. To update:
+`git pull && ./deploy.sh studio.yourdomain.com --proxy 3012`.
 
 ---
 

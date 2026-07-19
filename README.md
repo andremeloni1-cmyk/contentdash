@@ -287,6 +287,11 @@ domain), builds the images, and waits until the app is healthy. It's idempotent 
 re-run it (after `git pull`) to update. **See [DEPLOY.md](DEPLOY.md) for the full
 step-by-step guide**, including DNS, firewall, backups, and troubleshooting.
 
+Already running other apps on ports 80/443 (your own nginx/Traefik/panel)? Run
+behind your existing reverse proxy instead — `./deploy.sh studio.yourdomain.com
+--proxy 3012` skips the bundled Caddy and publishes the app on a host port your
+proxy forwards to. See [DEPLOY.md → Running behind your own reverse proxy](DEPLOY.md#running-behind-your-own-reverse-proxy).
+
 Prefer to do it by hand? The equivalent manual steps:
 
 ```bash
