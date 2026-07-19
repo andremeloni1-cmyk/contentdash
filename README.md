@@ -270,23 +270,41 @@ ruff format .
 
 ### Docker Compose on a VPS (recommended)
 
+The fastest path is the included [`deploy.sh`](deploy.sh) script — point your
+domain's DNS at the server, then run:
+
 ```bash
 # On your server:
 git clone https://github.com/brightbeanxyz/brightbean-studio.git
 cd brightbean-studio
+./deploy.sh studio.yourdomain.com
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec app python manage.py createsuperuser
+```
+
+The script creates `.env`, generates `SECRET_KEY` / `ENCRYPTION_KEY_SALT`, wires
+the production settings (including `APP_DOMAIN` so Caddy issues HTTPS for your
+domain), builds the images, and waits until the app is healthy. It's idempotent —
+re-run it (after `git pull`) to update. **See [DEPLOY.md](DEPLOY.md) for the full
+step-by-step guide**, including DNS, firewall, backups, and troubleshooting.
+
+Prefer to do it by hand? The equivalent manual steps:
+
+```bash
 cp .env.example .env
 # Edit .env:
 #   SECRET_KEY=<generate a random 50+ char string>
+#   ENCRYPTION_KEY_SALT=<another random string>
 #   DEBUG=false
 #   ALLOWED_HOSTS=yourdomain.com
 #   APP_URL=https://yourdomain.com
-#   DATABASE_URL=postgres://postgres:<strong-password>@postgres:5432/brightbean
+#   APP_DOMAIN=yourdomain.com          # Caddy reads this to provision HTTPS
+#   DATABASE_URL=postgres://postgres:postgres@postgres:5432/brightbean
 
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 docker compose exec app python manage.py createsuperuser
 ```
 
-This starts 5 containers: app (Gunicorn), worker, PostgreSQL, Caddy (auto-HTTPS), and a one-shot migrate container that runs database migrations automatically on startup. Edit the `Caddyfile` with your domain.
+This starts 5 containers: app (Gunicorn), worker, PostgreSQL, Caddy (auto-HTTPS), and a one-shot migrate container that runs database migrations automatically on startup. The database and app ports are bound to `127.0.0.1` (not exposed publicly); only Caddy's 80/443 face the internet.
 
 To update:
 
